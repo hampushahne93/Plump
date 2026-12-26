@@ -1,0 +1,23 @@
+import assert from 'assert'; import * as R from '../server/rules.js'; import { botBid, botPlay } from '../server/bot.js';
+const c = (s, r, d = 0) => d * 52 + s * 13 + r - 2;
+assert.deepEqual(R.ROUNDS, [10, 9, 8, 7, 6, 5, 5, 6, 7, 8, 9, 10]);
+assert.equal(R.points(0, 0), 5); assert.equal(R.points(2, 2), 12); assert.equal(R.points(10, 10), 20); assert.equal(R.points(2, 3), 0); assert.equal(R.points(0, 1), 0);
+assert.equal(R.forbiddenBid([2, 1, 0, null], 5), 2); assert.equal(R.forbiddenBid([4, 3, null], 5), null); assert.equal(R.forbiddenBid([1, null, null], 5), null);
+assert.equal(R.firstLeader([2, 3, 3, 1], 1), 2); assert.equal(R.firstLeader([2, 2, 2, 2], 3), 0); assert.equal(R.firstLeader([0, 0, 1], 2), 2);
+assert.equal(R.trickWinner([{ seat: 0, card: c(1, 5) }, { seat: 1, card: c(2, 14) }, { seat: 2, card: c(1, 6) }]), 2);
+assert.equal(R.trickWinner([{ seat: 3, card: c(1, 14, 1) }, { seat: 1, card: c(1, 14) }]), 3);
+assert.deepEqual(R.legalCards([c(0, 2), c(1, 3)], 1), [c(1, 3)]); assert.equal(R.legalCards([c(0, 2), c(1, 3)], 3).length, 2);
+assert.equal(R.makeDeck(5).length, 52); assert.equal(R.makeDeck(6).length, 104);
+// bottar mot varandra
+for (const lv of ['easy', 'normal', 'hard']) for (const n of [2, 4, 5, 10]) {
+  let hit = 0, tot = 0, ms = 0, mx = 0; for (let g = 0; g < 3; g++) for (const k of [5, 10]) {
+    const d = R.shuffle(R.makeDeck(n)), S = Array.from({ length: n }, (_, i) => ({ hand: d.slice(i * k, i * k + k), bid: null, tricks: 0, voids: 0 })); let trick = [], played = [];
+    const V = (me, turn) => ({ n, me, hand: S[me].hand, counts: S.map(s => s.hand.length), bids: S.map(s => s.bid), tricks: S.map(s => s.tricks), voids: S.map(s => s.voids), trick, played, turn });
+    const tm = f => { const t = performance.now(), r = f(), e = performance.now() - t; ms += e; mx = Math.max(mx, e); return r; };
+    for (let i = 0; i < n; i++) { const f = R.forbiddenBid(S.map(s => s.bid), k), b = tm(() => botBid(V(i, 0), k, f, lv)); assert(Number.isInteger(b) && b >= 0 && b <= k && b !== f, 'bud ' + b); S[i].bid = b; }
+    assert.notEqual(S.reduce((a, s) => a + s.bid, 0), k); let turn = R.firstLeader(S.map(s => s.bid), n - 1);
+    for (let t = 0; t < k; t++) { for (let j = 0; j < n; j++) { const p = tm(() => botPlay(V(turn, turn), lv)); assert(R.legalCards(S[turn].hand, trick.length ? R.suit(trick[0].card) : null).includes(p)); S[turn].hand.splice(S[turn].hand.indexOf(p), 1); trick.push({ seat: turn, card: p }); turn = (turn + 1) % n; } turn = R.trickWinner(trick); S[turn].tricks++; played.push(...trick.map(t => t.card)); trick = []; }
+    assert.equal(S.reduce((a, s) => a + s.tricks, 0), k); for (const s of S) { tot++; if (s.bid === s.tricks) hit++; }
+  } console.log(lv, n + ' spelare: klarade', Math.round(hit / tot * 100) + '%', 'längsta tanke', mx.toFixed(0) + ' ms');
+}
+console.log('regler ok');
