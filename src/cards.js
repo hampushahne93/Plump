@@ -11,7 +11,7 @@ function backTexture() {
   x.fillStyle = '#12403f'; x.beginPath(); x.ellipse(256, 371, 88, 88, 0, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#e2be78'; x.font = '700 112px Bricolage, Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('P', 256, 380);
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-export function initCards(atlas) { atlas.colorSpace = T.SRGBColorSpace; atlas.anisotropy = 8; const o = { roughness: .42, envMapIntensity: .6 }; faceMat = new T.MeshStandardMaterial({ map: atlas, ...o }); backMat = new T.MeshStandardMaterial({ map: backTexture(), ...o }); edgeMat = new T.MeshStandardMaterial({ color: 0xf3efe6, roughness: .7 }); backGeo = face(-TH / 2, [0, 0, 1, 1], true); }
+export function initCards(atlas) { atlas.colorSpace = T.SRGBColorSpace; atlas.anisotropy = 8; const o = { roughness: .42, envMapIntensity: .6 }; faceMat = new T.MeshStandardMaterial({ map: atlas, ...o, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: .16 }); backMat = new T.MeshStandardMaterial({ map: backTexture(), ...o }); edgeMat = new T.MeshStandardMaterial({ color: 0xf3efe6, roughness: .7 }); backGeo = face(-TH / 2, [0, 0, 1, 1], true); }
 export function setFaceGlow(v) { faceMat.emissive.setScalar(v); faceMat.emissiveMap = faceMat.map; faceMat.needsUpdate = true; }
 export function makeCard(id) {
   const m = new T.Group(); const back = new T.Mesh(backGeo, backMat); back.castShadow = true; m.add(back); m.userData.card = null; setFace(m, id); return m;
@@ -23,4 +23,4 @@ export function setFace(m, id) {
 }
 export function fanLayout(i, n, step = .15, maxSpan = 1.15, rad = .115) { const st = n > 1 ? Math.min(step, maxSpan / (n - 1)) : 0, a = -(i - (n - 1) / 2) * st; return { x: -Math.sin(a) * rad, y: Math.cos(a) * rad - rad, r: a, z: i * .0009 }; }
 let dimMat; // kort som inte får läggas just nu
-export function dim(m, on) { if (m.userData.dim === on || !m.userData.f) return; m.userData.dim = on; dimMat ??= Object.assign(faceMat.clone(), { color: new T.Color(0x6f7673) }); m.userData.f.material = on ? dimMat : faceMat; }
+export function dim(m, on) { if (m.userData.dim === on || !m.userData.f) return; m.userData.dim = on; dimMat ??= Object.assign(faceMat.clone(), { color: new T.Color(0x6f7673), emissiveIntensity: .03 }); m.userData.f.material = on ? dimMat : faceMat; }

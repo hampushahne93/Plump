@@ -14,6 +14,6 @@ Klientkoden ligger i `src/`. Efter en ändring: `npm install --include=dev` och 
 ## Tack till
 - Figurer och rörelser: Microsoft Rocketbox (MIT), se `LICENS-Rocketbox.txt`
 - Kortmotiv: Byron Knoll, Vector Playing Cards (public domain)
-- 3D-motor: three.js (MIT). Golvtextur från three.js exempel
-- Ljussättning: Poly Haven via pmndrs/assets (CC0)
+- 3D-motor: three.js (MIT)
+- Möbler, växter och ytmaterial: Poly Haven (CC0)
 - Typsnitt: Bricolage Grotesque (SIL Open Font License)

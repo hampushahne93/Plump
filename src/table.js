@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; import { EXRLoader } from 'three/addons/loaders/EXRLoader.js'; import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'; import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { buildWorld, TOP } from './world.js'; import { Person, buildClips } from './person.js'; import { initCards, makeCard, setFace, fanLayout, dim } from './cards.js';
 const ease = t => 1 - Math.pow(1 - t, 3), clamp = T.MathUtils.clamp, V = (x, y, z) => new T.Vector3(x, y, z);
 // Platserna runt det fyrkantiga bordet sett från min stol: vänster, mittemot, höger (medurs)
@@ -21,15 +21,28 @@ export class TableScene {
     this.input(canvas); addEventListener('resize', () => this.resize()); this.resize();
   }
   async load(progress) {
-    const man = new T.LoadingManager(); man.onProgress = (_, a, b) => progress?.(a / b); const L = new T.TextureLoader(man); this.gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const [cards, env, anim] = await Promise.all([L.loadAsync('/assets/cards.webp'), new EXRLoader(man).loadAsync('/assets/env.exr'), fetch('/assets/anim.json').then(r => r.json()), document.fonts.load('700 40px Bricolage')]);
-    env.mapping = T.EquirectangularReflectionMapping; const pm = new T.PMREMGenerator(this.r); this.scene.environment = pm.fromEquirectangular(env).texture; this.scene.environmentIntensity = .38; pm.dispose(); env.dispose();
-    buildClips(anim); initCards(cards); this.w = buildWorld(this.scene, L, this.hi); this.w.setTable(.62);
+    const man = new T.LoadingManager(); man.onProgress = (_, a, b) => progress?.(a / b); const L = new T.TextureLoader(man); this.gl = new GLTFLoader(man).setMeshoptDecoder(MeshoptDecoder);
+    const [cards, env, anim] = await Promise.all([L.loadAsync('/assets/cards.webp'), new HDRLoader(man).loadAsync('/assets/ljus.hdr'), fetch('/assets/anim.json').then(r => r.json()), document.fonts.load('700 40px Bricolage')]);
+    env.mapping = T.EquirectangularReflectionMapping; const pm = new T.PMREMGenerator(this.r); this.scene.environment = pm.fromEquirectangular(env).texture; this.scene.environmentIntensity = 1.5; pm.dispose(); env.dispose();
+    buildClips(anim); initCards(cards); this.w = await buildWorld(this.scene, L, this.gl, this.hi); this.w.setTable(.62);
     this.puck = new T.Mesh(new T.CylinderGeometry(.024, .024, .006, 40), [this.w.M.brass, this.puckTop(), this.w.M.brass]); this.puck.castShadow = true; this.puck.visible = false; this.scene.add(this.puck);
     this.handG = new T.Group(); this.scene.add(this.handG);
   }
   puckTop() { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.fillStyle = '#d2a656'; x.fillRect(0, 0, 128, 128); x.strokeStyle = x.fillStyle = '#3b2508'; x.lineWidth = 4; x.beginPath(); x.arc(64, 64, 54, 0, 7); x.stroke(); x.font = '700 38px Bricolage, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('GIV', 64, 68); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return new T.MeshStandardMaterial({ map: t, metalness: .55, roughness: .4 }); }
-  model(ch) { return this.src[ch] ??= this.gl.loadAsync(`/assets/${ch}.glb`).then(g => { g.scene.traverse(o => { if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; const m = o.material; m.envMapIntensity = .9; if (m.name === 'opacity') { m.transparent = true; m.depthWrite = false; m.alphaTest = .02; m.side = T.DoubleSide; } if (m.name === 'body') { m.roughness = .88; } if (m.name === 'head') m.roughness = .58; }); return g.scene; }); }
+  model(ch) {
+    return this.src[ch] ??= this.gl.loadAsync(`/assets/${ch}.glb`).then(g => {
+      const hair = []; g.scene.traverse(o => {
+        if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; const m = o.material; m.envMapIntensity = 1; for (const k of ['map', 'normalMap']) if (m[k]) m[k].anisotropy = this.hi ? 8 : 4;
+        if (m.name === 'opacity') { m.transparent = false; m.alphaTest = .5; m.side = T.DoubleSide; m.roughness = .62; hair.push(o); }
+        if (m.name === 'head') { m.normalScale.setScalar(1.1); // huden släpper igenom lite varmt ljus
+          m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+            { float e = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.5); float lum = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.4)); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.05, .02, .012) * (1. + 1.6 * e) + diffuseColor.rgb * vec3(.20, .06, .03) * lum * (1. - lum) * .6; }`); }; }
+        if (m.name === 'body') m.normalScale.setScalar(1.15);
+      });
+      // håret ritas två gånger: en tät kärna och mjuka toppar ovanpå
+      for (const o of hair) { const f = o.clone(); f.material = o.material.clone(); Object.assign(f.material, { name: 'opacity', transparent: true, depthWrite: false, alphaTest: .03 }); f.castShadow = false; f.renderOrder = 1; if (o.isSkinnedMesh) f.bind(o.skeleton, o.bindMatrix); o.parent.add(f); } return g.scene;
+    });
+  }
   resize() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.cam.aspect = w / h; const a = w / h; this.cam.fov = a > 1.5 ? 60 : a > 1 ? 66 : a > .7 ? 72 : 80; this.cam.updateProjectionMatrix(); this.portrait = a < 1; }
   input(c) {
     let d = null; const set = e => this.mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
@@ -65,8 +78,8 @@ export class TableScene {
   syncPeople(S) {
     const keep = new Set(); S.seats.forEach((s, i) => {
       keep.add(s.pid); let e = this.people.get(s.pid); const sl = this.slotOf(i), own = i === S.me && S.phase !== 'lobby';
-      if (!e || e.char !== s.char || e.own !== own) { if (e) this.drop(s.pid); e = { char: s.char, own, count: s.count, shown: 0, g: new T.Group() }; e.chair = this.w.chair(); e.mug = this.w.mug(); e.g.add(e.chair, e.mug); e.chair.visible = !own; this.scene.add(e.g); this.people.set(s.pid, e); this.model(s.char).then(src => { if (this.people.get(s.pid) !== e) return; const p = e.p = new Person(src, s.char); p.own = own; e.g.add(p.root); if (own) p.body.traverse(o => { if (!o.isMesh) return; if (o.material.name !== 'body') o.visible = false; else { o.material = o.material.clone(); o.material.clippingPlanes = [this.clip ??= new T.Plane(V(0, 0, -1), 1), new T.Plane(V(0, -1, 0), 1.0)]; } }); }); }
-      e.i = i; e.slot = sl; e.g.position.set(sl.x, 0, sl.z); e.g.rotation.y = sl.ry; e.mug.position.set(.34, TOP - .002, .42); e.mug.visible = !own && S.seats.length < 8;
+      if (!e || e.char !== s.char || e.own !== own) { if (e) this.drop(s.pid); e = { char: s.char, own, count: s.count, shown: 0, g: new T.Group() }; e.chair = this.w.chair(); e.mug = this.w.drink(i); e.g.add(e.chair, e.mug); e.chair.visible = !own; this.scene.add(e.g); this.people.set(s.pid, e); this.model(s.char).then(src => { if (this.people.get(s.pid) !== e) return; const p = e.p = new Person(src, s.char); p.own = own; e.g.add(p.root); if (own) p.body.traverse(o => { if (!o.isMesh) return; if (o.material.name !== 'body') o.visible = false; else { o.material = o.material.clone(); o.material.clippingPlanes = [this.clip ??= new T.Plane(V(0, 0, -1), 1), new T.Plane(V(0, -1, 0), 1.0)]; } }); }); }
+      e.i = i; e.slot = sl; e.g.position.set(sl.x, 0, sl.z); e.g.rotation.y = sl.ry; e.mug.position.set(.34, TOP - .0008, .43); e.mug.visible = !own && S.seats.length < 8;
     }); for (const k of [...this.people.keys()]) if (!keep.has(k)) this.drop(k);
   }
   drop(k) { const e = this.people.get(k); if (!e) return; this.scene.remove(e.g); this.people.delete(k); }
