@@ -21,10 +21,12 @@ export function legalCards(hand, led) {
   const same = hand.filter(c => suit(c) === led);
   return same.length ? same : hand.slice();
 }
-// Högst i utspelad färg vinner; av två likadana gäller det som lades först
-export function trickWinner(trick) {
+// Hur starkt ett kort är i sticket: trumf slår allt, sedan utspelad färg, annat är värdelöst
+export const strength = (c, led, trump) => trump != null && suit(c) === trump ? 100 + rank(c) : suit(c) === led ? rank(c) : 0;
+// Starkast vinner; av två likadana gäller det som lades först
+export function trickWinner(trick, trump = null) {
   const led = suit(trick[0].card); let best = trick[0];
-  for (const t of trick) if (suit(t.card) === led && rank(t.card) > rank(best.card)) best = t;
+  for (const t of trick) if (strength(t.card, led, trump) > strength(best.card, led, trump)) best = t;
   return best.seat;
 }
 // Given (sist) får inte göra summan jämn med antalet kort
