@@ -87,9 +87,18 @@ function render(first) {
   if (S.phase === 'end' && sheet !== 'prot') { const r = S.seats.map((s, i) => ({ ...s, i })).sort((a, b) => b.score - a.score), host = S.host === my?.pid; k.push(h('div.sheet', null, h('div.paper', null, h('h2', null, r[0].score === r[1]?.score ? 'Delad seger!' : r[0].i === S.me ? 'Du vann!' : `${r[0].name} vann!`), h('div.pod.tw', null, r.map(s => h('div', null, h('img', { src: face(s.char), alt: '' }), s.i === S.me ? 'Du' : s.name, h('em', null, s.score)))), h('div.btns', null, h('button.btn.sec', { onclick: () => { sheet = 'prot'; render(); } }, 'Protokoll'), host ? [!S.solo && h('button.btn.sec', { onclick: () => send({ t: 'lobby' }) }, 'Ändra bordet'), h('button.btn', { onclick: () => send({ t: 'start' }) }, 'Spela igen')] : h('p', null, 'Värden kan starta ett nytt parti'))))); }
   hud.replaceChildren(...k); const tw = hud.querySelector('.tw'); if (tw) tw.scrollTop = old || (S.phase === 'score' ? S.round * 28 - 60 : 0);
 }
+// ---- skyltar för korten på bordet: valör och färg i stort, guld på det som leder
+const RANK = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'], SYM = ['\u2660\uFE0E', '\u2665\uFE0E', '\u2663\uFE0E', '\u2666\uFE0E'], markEls = new Map();
+function drawMarks() {
+  const on = S && scene.mode === 'play' && scene.S && !scene.S.demo && !sheet, list = on ? scene.marks() : [], keep = new Set(), tr = on ? scene.S.trick : [];
+  let best = tr[0]; for (const t of tr) if (suit(t.card) === suit(tr[0].card) && t.card % 13 > best.card % 13) best = t;
+  for (const k of list) { const id = k.seat + ':' + k.card; keep.add(id); let e = markEls.get(id); if (!e) { const s = suit(k.card); e = h('div.mark' + (s % 2 ? '.red' : ''), null, RANK[k.card % 13], h('i', null, SYM[s])); markEls.set(id, e); tags.append(e); } e.classList.toggle('best', best?.seat === k.seat); e.style.left = (k.x + 1) / 2 * innerWidth + 'px'; e.style.top = (1 - k.y) / 2 * innerHeight + 'px'; }
+  for (const [k, e] of markEls) if (!keep.has(k)) { e.remove(); markEls.delete(k); }
+}
 // ---- namnskyltar
 const tagEls = new Map(); function drawTags() {
-  if (!S || scene.mode !== 'play' || !scene.S || scene.S.demo) { if (tagEls.size) { tags.replaceChildren(); tagEls.clear(); } return; } const now = performance.now(), keep = new Set();
+  drawMarks();
+  if (!S || scene.mode !== 'play' || !scene.S || scene.S.demo) { if (tagEls.size) { for (const e of tagEls.values()) e.remove(); tagEls.clear(); } return; } const now = performance.now(), keep = new Set();
   for (const t of scene.tags()) { const s = scene.S.seats[t.i]; if (!s) continue; keep.add(s.pid); let e = tagEls.get(s.pid); if (!e) { e = h('div.tag'); tagEls.set(s.pid, e); tags.append(e); } const b = bubbles.get(s.pid), bt = b && b.till > now ? b.text : ''; const line = !s.on ? 'Tappat kontakten' : s.bid == null ? `${s.score} p` : `${s.tricks} av ${s.bid} · ${s.score} p`, key = [s.name, line, bt, scene.S.turn === t.i].join('|');
     if (e.key !== key) { e.key = key; e.className = 'tag' + (scene.S.turn === t.i ? ' turn' : '') + (s.on ? '' : ' off'); e.replaceChildren(s.name, h('span', null, line), ...(bt ? [h('div.bub', null, bt)] : [])); e.w = e.offsetWidth / 2 + 6; }
     let x = Math.min(innerWidth - e.w, Math.max(e.w, (t.x + 1) / 2 * innerWidth)); if (innerHeight < 520) x = x < 200 ? e.w + 8 : x > innerWidth - 260 ? innerWidth - e.w - 8 : x; const y = Math.min(innerHeight * .5, Math.max((innerHeight < 520 ? x > 190 && x < innerWidth - 280 : x > 290 && x < innerWidth - 400) ? 56 : innerHeight < 520 ? 104 : 118, (1 - t.y) / 2 * innerHeight)); e.style.left = x + 'px'; e.style.top = y + 'px'; }
