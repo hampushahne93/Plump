@@ -49,9 +49,11 @@ export class Person {
     // blick
     this.lookNow.lerp(this.look, 1 - Math.exp(-4 * dt)); const h = this.b.Head; this.root.updateWorldMatrix(true, true);
     this.root.worldToLocal(v4.copy(this.lookNow)); v5.set(0, 1.28, .08); v4.sub(v5);
-    const yaw = T.MathUtils.clamp(Math.atan2(v4.x, v4.z), -1.05, 1.05), pit = T.MathUtils.clamp(Math.atan2(v4.y, Math.hypot(v4.x, v4.z)), -.6, .3);
+    const yaw = T.MathUtils.clamp(Math.atan2(v4.x, v4.z), -1.4, 1.4), pit = T.MathUtils.clamp(Math.atan2(v4.y, Math.hypot(v4.x, v4.z)), -.6, .3);
+    // överkroppen följer med lite när någon tittar åt sidan
+    const sp = this.b.Spine1, up = V().set(0, 1, 0).applyQuaternion(this.root.getWorldQuaternion(Q())); this.setWorld(sp, Q().setFromAxisAngle(up, yaw * .2).multiply(sp.getWorldQuaternion(Q())));
     h.getWorldQuaternion(q1); this.root.getWorldQuaternion(q2).invert(); v1.set(0, 1, 0).applyQuaternion(q1).applyQuaternion(q2); const y0 = Math.atan2(v1.x, v1.z), p0 = Math.asin(T.MathUtils.clamp(v1.y, -1, 1));
-    this.turnHead(yaw - y0 * .7, (pit - p0) * .85);
+    this.turnHead(yaw - y0 * .93, (pit - p0) * .85);
     // blinkning
     this.blinkAt -= dt; const bl = this.blinkAt < 0 ? Math.sin(Math.min(1, -this.blinkAt / .16) * Math.PI) : 0; if (this.blinkAt < -.16) this.blinkAt = 1.8 + Math.random() * 4; for (const l of this.lids) l.o.quaternion.copy(l.q).multiply(q1.setFromAxisAngle(v1.set(0, 0, 1), -bl * (this.lid ?? .5)));
     this.arms(dt);

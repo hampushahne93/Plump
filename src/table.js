@@ -100,9 +100,14 @@ export class TableScene {
   // ---- varje bildruta
   frame(dt) {
     this.t += dt; const S = this.S; this.w.update(this.t, dt); for (const w of [...this.tw]) { w.t += dt; if (w.t < 0) continue; const k = Math.min(1, w.t / w.d); w.fn(k); if (k >= 1) { this.tw.splice(this.tw.indexOf(w), 1); w.done?.(); } }
+    if (!S || S.phase === 'lobby' || S.phase === 'end') this.gaze = null; else if (S.phase === 'deal') this.gaze = S.dealer; else if (S.turn != null) this.gaze = S.turn;
     if (S) for (const e of this.people.values()) {
       this.fanCards(e); if (!e.p) continue; const act = S.phase === 'lobby' || this.mode === 'menu' ? null : S.turn; const own = e.i === act; e.glance = (e.glance ?? 0) - dt; if (e.glance < 0) { e.glance = 2 + Math.random() * 4; e.gk = Math.random(); }
-      if (own) { if (e.gk < .65) e.p.look.copy(e.p.fan.getWorldPosition(V())); else e.p.look.set(0, TOP, 0); } else if (S.trick.length && e.gk < .45) e.p.look.set(0, TOP + .1, 0); else if (act != null && e.gk < .8) e.p.look.copy(act === S.me ? this.camPos : this.headPos(act)); else { const n = S.seats.length, o = Math.floor(e.gk * 97) % n; e.p.look.copy(o === e.i ? V(0, 1, 0) : o === S.me ? this.camPos : this.headPos(o)); }
+      // alla tittar på den som ska lägga; mellan dragen ligger blicken kvar på den som nyss lade
+      if (own) e.p.look.copy(e.p.fan.getWorldPosition(V()));
+      else if (this.gaze != null && this.gaze < S.seats.length && this.gaze !== e.i) e.p.look.copy(this.gaze === S.me ? this.camPos : this.headPos(this.gaze));
+      else if (this.gaze === e.i) e.p.look.set(0, TOP, 0);
+      else { const n = S.seats.length, o = Math.floor(e.gk * 97) % n; e.p.look.copy(o === e.i ? V(0, 1, 0) : o === S.me ? this.camPos : this.headPos(o)); }
     }
     this.camera(dt); if (S && S.me >= 0) this.ownHand(dt); for (const e of this.people.values()) e.p?.update(Math.min(dt, .1)); this.r.render(this.scene, this.cam);
   }
