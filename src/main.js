@@ -18,7 +18,7 @@ const tokens = () => { try { return JSON.parse(get('platser', '{}')); } catch { 
 function onMsg(m) {
   if (m.t === 'you') { my = m; const t = tokens(); t[m.code] = m.token; put('platser', JSON.stringify(Object.fromEntries(Object.entries(t).slice(-12)))); sessionStorage.setItem('plump.bord', m.code); $('#toast').classList.remove('on'); }
   else if (m.t === 'error') { if (m.code === 'noroom') { forget(); } S = null; menu(); toast(m.msg, 5500); }
-  else if (m.t === 'say') bubble(m.pid, m.text);
+  else if (m.t === 'say') heard(m);
   else if (m.t === 'state') { const first = !S; S = m; deadline = m.left != null ? performance.now() + m.left : 0; if (first && m.phase !== 'lobby') scene.snap = true; if (m.seq !== seen) { seen = m.seq; events(m); } render(first); }
 }
 function forget() { sessionStorage.removeItem('plump.bord'); my = null; codeInUrl = null; history.replaceState(null, '', '/'); }
@@ -29,7 +29,16 @@ function events(m) {
   if (e.k === 'deal') { sheet = null; if (m.me < 0) toast('Du får en stol från nästa omgång', 5000); } if (e.k === 'score') { sheet = null; const s = m.seats[m.me]; setTimeout(() => { if (s) snd.play(s.bid === s.tricks ? 'win' : 'plump'); sheet = 'round'; render(); }, 1300); } if (e.k === 'end') { sheet = 'end'; snd.play('win'); }
 }
 // ---- pratbubblor
-const bubbles = new Map(); function bubble(pid, text) { bubbles.set(pid, { text, till: performance.now() + 2600 }); if (pid === my?.pid) toast('Du: ' + text, 1600); }
+const bubbles = new Map(); function bubble(pid, text) { bubbles.set(pid, { text, till: performance.now() + 2600 + text.length * 55 }); }
+// ---- chatt: ligger utanför det som ritas om, så att det man skriver aldrig försvinner
+const PHR = ['Snyggt!', 'Haha!', 'Oj oj oj', 'Plump!'], cbox = $('#chat'), clog = h('div.log', { role: 'log' }), cin = h('input', { type: 'text', maxlength: 140, placeholder: 'Skriv något …', autocomplete: 'off', enterkeyhint: 'send', 'aria-label': 'Skriv ett meddelande' });
+const say = t => { t = t.trim(); if (!t) return; send({ t: 'say', text: t }); if (innerWidth < 900) openChat(false); }; // på mobil: visa korten igen direkt
+const cform = h('form', { onsubmit: e => { e.preventDefault(); say(cin.value); cin.value = ''; } }, cin, h('button.btn.pri', { type: 'submit' }, 'Skicka'));
+const cpanel = h('div.cpanel', { hidden: true }, h('div.chead', null, 'Chatt', h('button', { 'aria-label': 'Stäng chatten', onclick: () => openChat(false) }, '×')), clog, h('div.quick', null, PHR.map(p => h('button', { onclick: () => say(p) }, p))), cform), cbtn = h('button.copen', { onclick: () => openChat(true) }, 'Säg något');
+cbox.append(cpanel, cbtn); cpanel.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') openChat(false); });
+function openChat(v) { chat = v; cpanel.hidden = !v; cbtn.hidden = v; cbtn.classList.remove('new'); cbtn.textContent = 'Säg något'; if (v) { clog.scrollTop = clog.scrollHeight; cin.focus(); } else cin.blur(); }
+function heard(m) { const mine = m.pid === my?.pid; bubble(m.pid, m.text); clog.append(h('p' + (mine ? '.mine' : ''), null, h('b', null, mine ? 'Du' : m.name), ' ' + m.text)); while (clog.children.length > 60) clog.firstChild.remove(); clog.scrollTop = clog.scrollHeight; if (!chat && !mine) { cbtn.classList.add('new'); cbtn.textContent = 'Nytt i chatten'; } if (!mine) snd.play('msg'); }
+visualViewport?.addEventListener('resize', () => { cbox.style.setProperty('--kb', Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop) + 'px'); });
 
 // ---- meny
 const back = (v = 'home') => h('button.link', { onclick: () => { menuView = v; menu(); } }, '← Tillbaka');
@@ -39,7 +48,7 @@ const seg = (o, v, fn) => h('div.seg', null, Object.entries(o).map(([k, t]) => h
 const step = (v, lo, hi, fn) => h('div.step', null, h('button', { 'aria-label': 'Färre', onclick: () => v > lo && fn(v - 1) }, '−'), h('b', null, v + ' spelare'), h('button', { 'aria-label': 'Fler', onclick: () => v < hi && fn(v + 1) }, '+'));
 const joinCode = c => enter({ t: 'join', code: c, token: tokens()[c] }).catch(() => { });
 function menu() {
-  const lob = S?.phase === 'lobby', inGame = S && !lob; scene.mode = inGame ? 'play' : 'menu'; hud.hidden = !inGame; ui.hidden = !!inGame; if (inGame) return; if (!S) demo(); let m;
+  const lob = S?.phase === 'lobby', inGame = S && !lob; scene.mode = inGame ? 'play' : 'menu'; hud.hidden = !inGame; cbox.hidden = !S || !!S.solo; if (!S) { clog.replaceChildren(); openChat(false); } ui.hidden = !!inGame; if (inGame) return; if (!S) demo(); let m;
   if (lob) {
     const host = S.host === my?.pid, url = location.origin + '/?bord=' + S.code, share = async () => { try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: 'Plump', text: 'Kom och spela Plump!', url }); else { await navigator.clipboard.writeText(url); toast('Länken är kopierad. Skicka den till polarna!'); } } catch { } };
     m = h('div.menu', null, h('h2', null, 'Ditt bord'), h('div.inv', null, h('b', null, S.code), url), h('button.btn' + (host && S.seats.length > 1 ? '' : '.pri'), { onclick: share }, 'Dela inbjudningslänk'),
@@ -67,7 +76,6 @@ function protocol() {
     S.rounds.map((c, r) => { const row = S.history[r]; return h('tr', null, h('td', null, c), Array.from({ length: n }, (_, i) => { const x = row?.[i]; if (!row) return h('td.next', null, r === S.round && S.seats[i].bid != null ? S.seats[i].bid : ''); const hit = x && x.bid === x.tricks; return h('td' + (r === S.history.length - 1 && S.phase === 'score' ? '.new' : ''), null, x ? h('i', { style: `--r:${(r * 53 + i * 97) % 50 - 25}deg`, html: hit ? String(x.pts) : `${x.bid}${BLOT}` }) : '–'); })); }),
     h('tr.sum', null, h('td', null, 'Σ'), S.seats.map(s => h('td', null, s.score)))));
 }
-const PHR = ['Snyggt!', 'Haha!', 'Den satt!', 'Oj oj oj', 'Tänk lite fortare', 'Plump!'];
 function render(first) {
   if (scene.ready) scene.sync(S); if (S.phase === 'lobby') { history.replaceState(null, '', S.solo ? '/' : '/?bord=' + S.code); return menu(); }
   if (scene.mode !== 'play' || first) { menu(); history.replaceState(null, '', S.solo ? '/' : '/?bord=' + S.code); }
@@ -80,7 +88,6 @@ function render(first) {
   const k = [h('div.top', null, h('div.info', null, h('b', null, `Omgång ${Math.min(12, S.round + 1)} av 12`), h('span', null, `${S.cards} kort`, S.phase !== 'deal' && [' · ', h('span.o', { style: 'display:inline' }, `bjudet ${sum}`), all ? h('span.ou', null, sum > S.cards ? ', överbjudet' : ', underbjudet') : ''])), h('div.tools', null, tool('list', 'Protokoll', () => { sheet = sheet === 'prot' ? null : 'prot'; render(); }, 'Protokoll'), !S.solo && tool('inv', 'Bjud in', invite, 'Bjud in'), tool('q', 'Spelregler', rules), tool(snd.soundOn() ? 'on' : 'off', 'Ljud', () => { snd.setSound(!snd.soundOn()); render(); }), tool('out', 'Lämna', () => { if (S.phase === 'end' || confirm(S.solo ? 'Avsluta partiet?' : 'Lämna bordet? En bot tar över din plats.')) leave(); }))),
     h('div.mid', null, mid, deadline && S.turn != null ? h('div.time', null, h('i', { id: 'tick' })) : null)];
   if (m) k.push(h('div.own', null, h('b', null, m.bid == null ? '–' : `${m.tricks} av ${m.bid}`), h('span', null, `stick · ${m.score} poäng`)));
-  if (!S.solo && S.me >= 0) k.push(h('div.chat', null, chat && h('div.pop', null, PHR.map(p => h('button', { onclick: () => { send({ t: 'say', text: p }); chat = false; render(); } }, p))), h('button', { onclick: () => { chat = !chat; render(); } }, 'Säg något')));
   const old = hud.querySelector('.tw')?.scrollTop ?? 0;
   if (sheet === 'prot') k.push(h('div.sheet', { onclick: e => { if (e.target.className === 'sheet') { sheet = null; render(); } } }, h('div.paper', null, h('h2', null, 'Protokoll'), protocol(), h('button.btn', { onclick: () => { sheet = null; render(); } }, 'Stäng'))));
   if (sheet === 'round' && S.phase === 'score') { const hit = m && m.bid === m.tricks; k.push(h('div.sheet', null, h('div.paper', null, h('h2', null, !m ? 'Omgången är slut' : hit ? `Du klarade det! +${S.history.at(-1)[S.me].pts}` : 'Plump!'), m && !hit && h('p', null, `Du bjöd ${m.bid} och tog ${m.tricks}.`), protocol(), h('button.btn', { disabled: m?.ready, onclick: () => send({ t: 'ready' }) }, m?.ready ? 'Väntar på de andra …' : S.round === 11 ? 'Se resultatet' : 'Nästa omgång')))); }

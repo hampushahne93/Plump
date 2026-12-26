@@ -127,7 +127,7 @@ export class Room {
       case 'bid': return i >= 0 && this.doBid(i, m.bid);
       case 'play': return i >= 0 && this.doPlay(i, m.card);
       case 'ready': return this.ready(p);
-      case 'say': { const now = Date.now(); if (now - (p.said || 0) < 900 || i < 0) return; p.said = now; const text = String(m.text || '').slice(0, 60).trim(); if (text) for (const q of [...this.seats, ...this.waiting]) this.send(q, { t: 'say', pid: p.pid, text }); return; }
+      case 'say': { const now = Date.now(); if (now - (p.said || 0) < 500) return; p.said = now; const text = String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 140); if (text) for (const q of [...this.seats, ...this.waiting]) this.send(q, { t: 'say', pid: p.pid, name: p.name, text }); return; }
       case 'leave': { const ws = p.ws; if (ws) ws.room = null; return this.leave(p, true); }
     }
   }
