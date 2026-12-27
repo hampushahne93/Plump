@@ -22,4 +22,12 @@ for (const tOn of [false, true]) for (const lv of ['easy', 'normal', 'hard']) fo
     assert.equal(S.reduce((a, s) => a + s.tricks, 0), k); for (const s of S) { tot++; if (s.bid === s.tricks) hit++; }
   } console.log(tOn ? 'trumf' : '     ', lv, n + ' spelare: klarade', Math.round(hit / tot * 100) + '%', 'längsta tanke', mx.toFixed(0) + ' ms');
 }
+// En bot som har sina stick ska aldrig spela ut ett högt kort när den har något lägre
+for (const lv of ['easy', 'normal', 'hard']) for (let g = 0; g < 150; g++) {
+  const n = 4, v = { n, me: 0, hand: [], counts: [5, 5, 5, 5], bids: [2, 1, 1, 2], tricks: [2, 1, 1, 1], voids: [0, 0, 0, 0], trick: [], turn: 0, trumpOn: g % 2 === 1, trump: g % 2 ? g % 4 : null };
+  const d = R.shuffle(R.makeDeck(n).filter(x => R.rank(x) < 14)); v.hand = [c(g % 4, 14), ...d.slice(0, 4)]; v.played = d.slice(4, 24); const p = botPlay(v, lv);
+  assert.notEqual(R.rank(p), 14, 'spelade ut ess i onödan'); assert(!v.hand.some(x => R.suit(x) === R.suit(p) && R.rank(x) < R.rank(p)), 'hade lägre i samma färg');
+}
+// Ligger det redan ett högre kort ska den passa på att bli av med sitt högsta under det
+assert.equal(botPlay({ n: 3, me: 2, hand: [c(1, 3), c(1, 12), c(0, 5)], counts: [2, 2, 3], bids: [1, 1, 1], tricks: [0, 0, 1], voids: [0, 0, 0], trick: [{ seat: 0, card: c(1, 13) }, { seat: 1, card: c(1, 4) }], played: [], turn: 2, trump: null }, 'normal'), c(1, 12));
 console.log('regler ok');
