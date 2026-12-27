@@ -52,7 +52,7 @@ export class TableScene {
   }
   pick() { if (this.mouse.x > 2 || !this.hand.length) return null; this.ray.setFromCamera(this.mouse, this.cam); const h = this.ray.intersectObjects(this.hand.map(c => c.hit), false); return h.length ? h.reduce((a, b) => b.object.userData.i > a.object.userData.i ? b : a).object.userData.c : null; }
   click(touch) {
-    const c = this.pick(); if (!c) { this.sel = null; return; } if (!this.legal.has(c.id)) { if (this.legal.size) this.on.illegal(c.id); return; }
+    const c = this.pick(); if (!c) { this.sel = null; return; } if (!this.legal.has(c.id)) { if (this.legal.size) this.on.illegal(c.id); else this.on.pre(c.id); return; }
     if (touch && this.sel !== c.id) { this.sel = c.id; return; } this.sel = null; this.legal = new Set(); this.on.play(c.id);
   }
   // ---- animationer
@@ -137,10 +137,11 @@ export class TableScene {
     const S = this.S, e = this.people.get(S.seats[S.me].pid), n = this.hand.length, c = this.cam; const vh = 2 * Math.tan(c.fov * Math.PI / 360), D = .5, vw = vh * c.aspect;
     // fläkten följer blicken så att korten alltid går att läsa
     const small = innerHeight < 520, sc = Math.min((this.portrait ? .2 : small ? .31 : .265) * vh * D / .0921, vw * D * .92 / (.0635 + (n - 1) * .034)); const tgt = V(0, -vh * D * .5 + .0921 * sc * (this.portrait ? .78 : small ? .33 : .42), -D).applyMatrix4(c.matrixWorld); this.handG.position.copy(tgt); this.handG.quaternion.copy(c.quaternion).multiply(new T.Quaternion().setFromAxisAngle(V(1, 0, 0), -.16)); this.handG.scale.setScalar(sc); this.handG.updateMatrixWorld(true);
-    const hov = this.pick(); this.hov = hov?.id ?? null; const mine = this.legal.size > 0; this.r.domElement.style.cursor = hov && this.legal.has(hov.id) ? 'pointer' : 'grab'; const wide = this.portrait ? .03 : .036, k = 1 - Math.exp(-14 * dt);
-    this.hand.forEach((o, i) => { const u = i - (n - 1) / 2, ok = !mine || this.legal.has(o.id), up = (o.id === this.sel || (o === hov && (!mine || ok))) ? .026 : mine && ok ? .008 : 0; const st = Math.min(wide, (vw * D * .92 / sc - .0635) / Math.max(1, n - 1)); const x = u * st, y = -u * u * .0011 + up, r = -u * .035; o.x += (x - o.x) * k; o.y += (y - o.y) * k; o.r += (r - o.r) * k; o.m.position.set(o.x, o.y, i * .0012); o.m.rotation.z = o.r; dim(o.m, mine && !ok); if (o.id === (S.trick.find(t => t.seat === S.me)?.card)) o.m.visible = false; }); if (hov) this.lastOwn = hov;
+    const hov = this.pick(); this.hov = hov?.id ?? null; const mine = this.legal.size > 0; this.r.domElement.style.cursor = hov && (this.legal.has(hov.id) || !mine && this.canPre) ? 'pointer' : 'grab'; const wide = this.portrait ? .03 : .036, k = 1 - Math.exp(-14 * dt);
+    this.hand.forEach((o, i) => { const u = i - (n - 1) / 2, ok = !mine || this.legal.has(o.id), up = (o.id === this.sel || (o === hov && (!mine || ok))) ? .026 : this.pre?.includes(o.id) ? .020 : mine && ok ? .008 : 0; const st = Math.min(wide, (vw * D * .92 / sc - .0635) / Math.max(1, n - 1)); const x = u * st, y = -u * u * .0011 + up, r = -u * .035; o.x += (x - o.x) * k; o.y += (y - o.y) * k; o.r += (r - o.r) * k; o.m.position.set(o.x, o.y, i * .0012); o.m.rotation.z = o.r; dim(o.m, mine && !ok); if (o.id === (S.trick.find(t => t.seat === S.me)?.card)) o.m.visible = false; }); if (hov) this.lastOwn = hov;
     if (e?.p) { const p = e.p; p.hold = n ? 1 : 0; p.look.set(0, 1, 0); if (n) { const L = p.root; L.updateWorldMatrix(true, false); const g = V(.03, -.05, -.02).applyMatrix4(this.handG.matrixWorld); L.worldToLocal(g); p.fan.position.copy(g); const q = this.handG.quaternion.clone().multiply(new T.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI)); p.fan.quaternion.copy(L.getWorldQuaternion(new T.Quaternion()).invert().multiply(q)); } }
   }
+  preMarks() { return (this.pre ?? []).map((id, i) => { const c = this.hand.find(o => o.id === id); if (!c || !c.m.visible) return null; const v = c.m.localToWorld(V(-.0165, .049, 0)).project(this.cam); return { id, n: i + 1, x: v.x, y: v.y }; }).filter(Boolean); }
   marks() { // var skyltarna för korten på bordet ska sitta
     const o = []; for (const [seat, m] of this.trick) { if (!m.userData.landed) continue; const v = m.position.clone(); v.z -= .0921 * m.scale.x * .5; v.project(this.cam); o.push({ seat, card: m.userData.card, x: v.x, y: v.y }); } return o;
   }
